@@ -1,5 +1,4 @@
 import { NextResponse } from 'next/server';
-import nodemailer from 'nodemailer';
 import { z } from 'zod';
 
 const enquirySchema = z.object({
@@ -47,7 +46,8 @@ export async function POST(req: Request) {
 
   const { name, phone, email, property, pest, state, city, pincode, date, message } =
     parsed.data;
-  const toEmail = process.env.ENQUIRY_TO_EMAIL || 'rajuupestcontrol@gmail.com';
+  const toEmail =
+    process.env.ENQUIRY_TO_EMAIL?.trim() || 'rajuupestcontrol@gmail.com';
 
   const rows: [string, string][] = [
     ['Name', name],
@@ -79,45 +79,22 @@ export async function POST(req: Request) {
     .map(([label, val]) => `${label}: ${val}`)
     .join('\n')}`;
 
-  const gmailUser = process.env.GMAIL_USER?.trim();
-  const gmailPass = process.env.GMAIL_APP_PASSWORD?.replace(/\s+/g, '');
-
-  if (gmailUser && gmailPass) {
-    try {
-      const transporter = nodemailer.createTransport({
-        service: 'gmail',
-        auth: {
-          user: gmailUser,
-          pass: gmailPass,
-        },
-      });
-
-      const info = await transporter.sendMail({
-        from: `Rajuu Pest Control Website <${gmailUser}>`,
-        to: toEmail,
-        replyTo: email,
-        subject,
-        html,
-        text,
-      });
-
-      return NextResponse.json({ ok: true, id: info.messageId });
-    } catch (err) {
-      console.error('Gmail SMTP error:', err);
-      return NextResponse.json(
-        {
-          error:
-            'Unable to send email right now. Please call or WhatsApp +91 - 9791032252.',
-        },
-        { status: 502 }
-      );
-    }
+  const resendKey = process.env.RESEND_API_KEY?.trim();
+  if (!resendKey) {
+    return NextResponse.json(
+      {
+        error:
+          'Email service is not configured yet. Add RESEND_API_KEY and RESEND_FROM_EMAIL in your environment variables.',
+      },
+      { status: 503 }
+    );
   }
 
-  const resendKey = process.env.RESEND_API_KEY?.trim();
-  if (resendKey) {
-    const fromEmail =
-      process.env.RESEND_FROM_EMAIL || 'Rajuu Pest Control <onboarding@resend.dev>';
+  const fromEmail =
+    process.env.RESEND_FROM_EMAIL?.trim() ||
+    'Rajuu Pest Control <onboarding@resend.dev>';
+
+  try {
     const resendRes = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: {
@@ -148,13 +125,14 @@ export async function POST(req: Request) {
 
     const result = (await resendRes.json().catch(() => ({}))) as { id?: string };
     return NextResponse.json({ ok: true, id: result.id ?? null });
+  } catch (err) {
+    console.error('Resend request failed:', err);
+    return NextResponse.json(
+      {
+        error:
+          'Unable to send email right now. Please call or WhatsApp +91 - 9791032252.',
+      },
+      { status: 502 }
+    );
   }
-
-  return NextResponse.json(
-    {
-      error:
-        'Email service is not configured yet. Add GMAIL_USER and GMAIL_APP_PASSWORD to .env.local.',
-    },
-    { status: 503 }
-  );
 }
