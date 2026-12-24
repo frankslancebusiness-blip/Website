@@ -92,7 +92,7 @@ export async function POST(req: Request) {
 
   const fromEmail =
     process.env.RESEND_FROM_EMAIL?.trim() ||
-    'Rajuu Pest Control <onboarding@resend.dev>';
+    'Rajuu Pest Control <enquiry@rajuupestcontrol.in>';
 
   try {
     const resendRes = await fetch('https://api.resend.com/emails', {
